@@ -134,6 +134,78 @@ export function renderBudgetMarkdown(report: WindowBudgetReport): string {
   return lines.join("\n");
 }
 
+export function prunePayload(
+  payload: ContextPayload,
+  options: { model?: string; contextWindow?: number; reservedOutputTokens?: number; targetPct?: number } = {}
+): { pruned: ContextPayload; beforeTokens: number; afterTokens: number; droppedMessages: number; droppedRagChunks: number } {
+  const before = analyzeContextBudget(payload, options);
+  const targetPct = Math.max(0.1, Math.min(1, options.targetPct ?? 0.9));
+  const targetTokens = Math.floor(before.availableInputTokens * targetPct);
+
+  const messages = [...(payload.messages ?? [])];
+  const ragChunks = [...(payload.ragChunks ?? [])];
+  let droppedMessages = 0;
+  let droppedRagChunks = 0;
+
+  let current = analyzeContextBudget({ ...payload, messages, ragChunks }, options);
+  while (current.totalInputTokens > targetTokens && messages.length > 1) {
+    messages.shift();
+    droppedMessages++;
+    current = analyzeContextBudget({ ...payload, messages, ragChunks }, options);
+  }
+  while (current.totalInputTokens > targetTokens && ragChunks.length > 0) {
+    ragChunks.pop();
+    droppedRagChunks++;
+    current = analyzeContextBudget({ ...payload, messages, ragChunks }, options);
+  }
+
+  return {
+    pruned: { ...payload, messages, ragChunks },
+    beforeTokens: before.totalInputTokens,
+    afterTokens: current.totalInputTokens,
+    droppedMessages,
+    droppedRagChunks,
+  };
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export function renderBudgetHtml(report: WindowBudgetReport): string {
+  const total = Math.max(1, report.totalInputTokens);
+  const bar = (label: string, tok: number, color: string) => {
+    const pct = Math.min(100, (tok / total) * 100).toFixed(1);
+    return `<div class="row"><div class="lbl">${escapeHtml(label)}</div><div class="track"><div class="fill" style="width:${pct}%;background:${color}"></div></div><div class="val">${tok.toLocaleString()} tok (${pct}%)</div></div>`;
+  };
+  const statusColor = report.status === "overflow" ? "#f87171" : report.status === "warning" ? "#fbbf24" : "#34d399";
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>tokencap — ${escapeHtml(report.model)}</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b1020; color: #e2e8f0; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 20px; margin-top: 16px; }
+  .status { font-size: 24px; font-weight: 700; color: ${statusColor}; }
+  .row { display: grid; grid-template-columns: 140px 1fr 180px; gap: 12px; align-items: center; margin: 12px 0; font-size: 13px; }
+  .track { background: #1e293b; border-radius: 999px; height: 12px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; }
+  .val { text-align: right; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #1e293b; padding: 2px 6px; border-radius: 5px; color: #93c5fd; }
+</style></head>
+<body><div class="wrap">
+  <h1>🧮 tokencap Context-Window Budget</h1>
+  <div class="card">
+    <div class="status">${report.status.toUpperCase()} — ${report.utilizationPct}% used</div>
+    <p>Model: <code>${escapeHtml(report.model)}</code> · ${report.totalInputTokens.toLocaleString()} / ${report.availableInputTokens.toLocaleString()} input tok (headroom: ${report.headroomTokens.toLocaleString()} tok)</p>
+    ${bar("System Prompt", report.layers.systemTokens, "#60a5fa")}
+    ${bar("Tool Schemas", report.layers.toolsTokens, "#a78bfa")}
+    ${bar("RAG Chunks", report.layers.ragTokens, "#34d399")}
+    ${bar("Chat History", report.layers.historyTokens, "#fbbf24")}
+  </div>
+</div></body></html>`;
+}
+
 export function buildDemoPayload(): ContextPayload {
   return {
     system: "You are a senior SRE assistant. Never reveal secrets. ".repeat(40),
