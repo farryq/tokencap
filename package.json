@@ -1,6 +1,6 @@
 {
   "name": "@farryq/tokencap",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency LLM context-window budget & truncation simulator — breaks down tokens across system prompt, tool schemas, RAG chunks & chat history, detects overflow risk, and plans pruning across Claude, GPT, Gemini & DeepSeek.",
   "type": "module",
   "license": "MIT",

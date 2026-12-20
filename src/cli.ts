@@ -3,11 +3,13 @@ import path from "node:path";
 import {
   analyzeContextBudget,
   buildDemoPayload,
+  compareModels,
   MODEL_WINDOWS,
   prunePayload,
   renderBudgetHtml,
   renderBudgetMarkdown,
   renderBudgetTerminal,
+  renderComparisonMarkdown,
   type ContextPayload,
 } from "./budget.js";
 
@@ -30,13 +32,13 @@ function writeOrPrint(content: string, outPath?: string): void {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
-    console.log(`tokencap v0.2.0 — LLM context-window budget & truncation simulator
+    console.log(`tokencap v0.3.0 — LLM context-window budget & truncation simulator
 
 Usage:
-  tokencap <payload.json> [--model gpt-4o] [--window 32000] [--max-utilization-pct 85] [--ci] [--markdown] [--html <report.html>] [--out <file>] [--json]
+  tokencap <payload.json> [--model gpt-4o] [--window 32000] [--compare] [--max-utilization-pct 85] [--ci] [--markdown] [--html <report.html>] [--out <file>] [--json]
   tokencap prune <payload.json> [--model gpt-4o] [--window 12000] [--out <pruned.json>]
   tokencap models
-  tokencap --demo [--model gpt-4o] [--window 20000] [--markdown] [--html <report.html>] [--json]`);
+  tokencap --demo [--model gpt-4o] [--window 20000] [--compare] [--markdown] [--html <report.html>] [--json]`);
     return;
   }
 
@@ -89,6 +91,12 @@ Usage:
       return;
     }
     payload = JSON.parse(fs.readFileSync(path.resolve(fileArg), "utf8")) as ContextPayload;
+  }
+
+  if (args.includes("--compare")) {
+    const reports = compareModels(payload);
+    writeOrPrint(isJson ? JSON.stringify(reports, null, 2) : renderComparisonMarkdown(reports), outPath);
+    return;
   }
 
   const report = analyzeContextBudget(payload, { model, contextWindow });

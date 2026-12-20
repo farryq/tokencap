@@ -206,6 +206,24 @@ export function renderBudgetHtml(report: WindowBudgetReport): string {
 </div></body></html>`;
 }
 
+export function compareModels(payload: ContextPayload): WindowBudgetReport[] {
+  return Object.keys(MODEL_WINDOWS).map((model) => analyzeContextBudget(payload, { model }));
+}
+
+export function renderComparisonMarkdown(reports: WindowBudgetReport[]): string {
+  const lines = [
+    `### 🧮 tokencap Multi-Model Window Fit (${reports[0]?.totalInputTokens.toLocaleString() ?? 0} input tok)`,
+    "",
+    `| Model | Window | Utilization | Headroom | Status |`,
+    `| :--- | ---: | ---: | ---: | :---: |`,
+    ...reports.map((r) => {
+      const badge = r.status === "overflow" ? "🔴" : r.status === "warning" ? "🟡" : "🟢";
+      return `| \`${r.model}\` | ${r.contextWindow.toLocaleString()} | ${r.utilizationPct}% | ${r.headroomTokens.toLocaleString()} | ${badge} ${r.status} |`;
+    }),
+  ];
+  return lines.join("\n");
+}
+
 export function buildDemoPayload(): ContextPayload {
   return {
     system: "You are a senior SRE assistant. Never reveal secrets. ".repeat(40),
